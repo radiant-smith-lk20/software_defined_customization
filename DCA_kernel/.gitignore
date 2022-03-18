@@ -1,0 +1,8 @@
+.DS_Store
+*.cmd*
+*.o.d
+*.o
+*.ko
+*.mod*
+Module.symvers
+modules.order
