@@ -1,13 +1,13 @@
 #!/bin/bash
 
-#Purpose:  establishes DCA service on a Layer 4.5 host or middlebox
+#Purpose:  establishes NCO service to support Layer 4.5 framework
 
 
 
 
 
 # ************** STANDARD PARAMS MUST GO HERE ****************
-NCO_DIR=$GIT_DIR/NCO
+NCO_DIR=/home/vagrant/software_defined_customization/NCO
 
 
 
