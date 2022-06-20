@@ -8,7 +8,7 @@
 
 # Run on client VM
 
-sec_window=12
+sec_window=15
 report_window=7
 
 # ************** STANDARD PARAMS MUST GO HERE ****************
@@ -42,13 +42,40 @@ fi
 #     test name
 # ----------------------------------------------------------------
 conduct_dns() {
-    for ((j = 1; j <= 3; j++)); do
+    for ((j = 1; j <= 5; j++)); do
         query="www.test_$1_$j.com"
         echo "$query"
         dig @$SERVER_IP -p 53 $query >/dev/null
         sleep 2
     done
 }
+
+# ----------------------------------------------------------------
+# Function for user input
+#   Accepts 0 arguments
+# ----------------------------------------------------------------
+user_wait() {
+    read -p "Press any key to continue... " -n1 -s
+    echo
+}
+
+echo "Cleaning up just in case"
+rmmod demo_dns_client_app_tag
+rmmod layer4_5
+sudo pkill python3
+
+sshpass -p "$SERVER_PASSWD" ssh -p 22 root@$SERVER_IP "pkill python3; pkill dnsmasq; pkill tcpdump; systemctl start systemd-resolved.service; rmmod demo_dns_server_app_tag; rmmod layer4_5"
+
+cd $NCO_DIR
+rm cib.db
+cd device_modules
+rm -rf host*
+
+cd $EXP_SCRIPT_DIR/demo
+
+echo "Finished cleaning up"
+
+user_wait
 
 echo "Installing Layer 4.5 on server and client"
 
@@ -67,40 +94,53 @@ echo
 echo "*************** Starting NCO on Client  ***************"
 gnome-terminal --window-with-profile=demo -- bash -c "echo '*************** Starting NCO  ***************'; python3 $NCO_DIR/NCO.py --challenge --window $sec_window --query_interval $report_window --build_interval 5 --linear --print --ip $CLIENT_IP --logfile $NCO_DIR/demo_messages.log"
 
-sleep 10
+sleep 2
+
+user_wait
 
 # start client DCA process, which will have host_id = 1
 echo
 echo "*************** Starting DCA on Client/Server  ***************"
 gnome-terminal --window-with-profile=demo -- bash -c "echo '*************** Client DCA  ***************'; python3 $DCA_USER_DIR/DCA.py --print --logfile $DCA_USER_DIR/client_demo_messages.log --ip $CLIENT_IP"
 
-sleep 5
+sleep 2
+
+user_wait
 
 # start DCA process on server, which will have host_id = 2
 # echo "*************** Starting DCA on Server  ***************"
 sshpass -p "$SERVER_PASSWD" ssh -p 22 root@$SERVER_IP "pkill dnsmasq; python3 $DCA_USER_DIR/DCA.py --ip $CLIENT_IP --logfile $DCA_USER_DIR/server_demo_messages.log >/dev/null 2>&1 &"
 
-sleep 5
+sleep 2
+
+user_wait
 
 # start DCA middlebox process
 echo
 echo "*************** Starting Middlebox DCA on Server  ***************"
 sshpass -p "$SERVER_PASSWD" ssh -p 22 root@$SERVER_IP "python3 $DCA_USER_DIR/DCA_middlebox.py --print --ip 10.0.0.40 --logfile $DCA_USER_DIR/middlebox_demo_messages.log >/dev/null 2>&1 &"
 
-sleep 5
+sleep 2
+
+user_wait
 
 # Insert server module in DB for deployment to host_id = 2
 echo
 echo "*************** Deploy Server DNS Front Module and Inverse  ***************"
 python3 $NCO_DIR/deploy_module_helper.py --module "demo_dns_server_app_tag" --host 2 --activate --inverse "demo_dns_tag_both.lua" --type "Wireshark"
 
-sleep 15
+sleep 7
+
+user_wait
 
 # Insert client module in DB for deployment to host_id = 1
+echo
 echo "*************** Deploy Client DNS Front Module  ***************"
 python3 $NCO_DIR/deploy_module_helper.py --module "demo_dns_client_app_tag" --host 1 --activate
 
-sleep 10
+sleep 5
+
+user_wait
 
 # echo "*************** Starting DNSMASQ on Server  ***************"
 sshpass -p "$SERVER_PASSWD" ssh -p 22 root@$SERVER_IP "dnsmasq --no-daemon -c 0 >/dev/null 2>&1 &"
@@ -113,11 +153,16 @@ sshpass -p "$SERVER_PASSWD" ssh -p 22 root@$SERVER_IP "tcpdump udp port 53 -i en
 
 sleep 5
 
+user_wait
+
+echo
 echo "*************** starting DNS traffic ***************"
 
 conduct_dns "both_front"
 
 echo "*************** finished DNS traffic ***************"
+
+user_wait
 
 # Revoke server module in DB host_id = 2
 echo
@@ -130,35 +175,40 @@ sleep 1
 # echo "*************** Revoke Client DNS Front Module ***************"
 python3 $NCO_DIR/revoke_module_helper.py --module "demo_dns_client_app_tag" --host 1
 
-sleep 15
-
-echo
-echo "*************** Starting DNS End Tagging from Client ***************"
-
-# Insert client module in DB for deployment to host_id = 1
-echo
-echo "*************** Deploy Client DNS End Module  ***************"
-python3 $NCO_DIR/deploy_module_helper.py --module "demo_dns_client_app_end_tag" --host 1 --activate
-
 sleep 10
 
-echo "*************** starting DNS traffic ***************"
+user_wait
 
-conduct_dns "client_end"
+# echo
+# echo "*************** Starting DNS End Tagging from Client ***************"
 
-echo "*************** finished DNS traffic ***************"
+# # Insert client module in DB for deployment to host_id = 1
+# echo
+# echo "*************** Deploy Client DNS End Module  ***************"
+# python3 $NCO_DIR/deploy_module_helper.py --module "demo_dns_client_app_end_tag" --host 1 --activate
 
-sleep 2
+# sleep 5
+
+# user_wait
+
+# echo
+# echo "*************** starting DNS traffic ***************"
+
+# conduct_dns "client_end"
+
+# echo "*************** finished DNS traffic ***************"
+
+# user_wait
 
 echo
 echo "cleaning up and saving logs"
 
 # save tracelog files from each host
-sudo cp /sys/kernel/tracing/trace $EXP_SCRIPT_DIR/logs/demo_client.txt
+sudo cp /sys/kernel/tracing/trace $EXP_SCRIPT_DIR/demo/demo_client.txt
 
-rmmod demo_dns_client_app_end_tag
+# rmmod demo_dns_client_app_end_tag
 rmmod layer4_5
 
-sshpass -p "$SERVER_PASSWD" ssh -p 22 root@$SERVER_IP "pkill python3; pkill dnsmasq; pkill tcpdump; systemctl start systemd-resolved.service; sudo cp /sys/kernel/tracing/trace $EXP_SCRIPT_DIR/logs/demo_server.txt; rmmod layer4_5"
+sshpass -p "$SERVER_PASSWD" ssh -p 22 root@$SERVER_IP "pkill python3; pkill dnsmasq; pkill tcpdump; systemctl start systemd-resolved.service; sudo cp /sys/kernel/tracing/trace $EXP_SCRIPT_DIR/demo/demo_server.txt; rmmod layer4_5"
 
 pkill python3

@@ -9,20 +9,18 @@ Demo Steps:
 4. Start Middlebox DCA on server
 
 5. Deploy DNS front customization to server
-   with inverse module to middlebox 
+   with inverse module to middlebox
+   
+6. Verify Challenge/Response 
 
-6. Deploy DNS front customization to client
+7. Deploy DNS front customization to client
 
-7. Start middlebox collection
+8. Verify Challenge/Response 
 
-8. Send DNS traffic
+9. Start middlebox collection
 
-9. Revoke front customization modules
+10. Send DNS traffic
 
-10. Deploy DNS end customization to client only
+11. Revoke front customization modules
 
-11. Send DNS traffic
-
-11. Verify middlebox inverse 
-
-12. Review logs (challenge/response)
+12. Verify middlebox inverse 
